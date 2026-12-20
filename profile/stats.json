@@ -8,6 +8,8 @@
   "baseline": {
     "projects": 2,
     "commits": 1,
-    "releases": 0
+    "releases": 0,
+    "builds": 0,
+    "dispatches": 0
   }
 }
