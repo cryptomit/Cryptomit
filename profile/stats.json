@@ -1,0 +1,13 @@
+{
+  "projects": 4,
+  "commits": "12+",
+  "builds": 20,
+  "upgrades": 9,
+  "live_shipped": 2,
+  "weekly_goal": 7,
+  "baseline": {
+    "projects": 2,
+    "commits": 1,
+    "releases": 0
+  }
+}
