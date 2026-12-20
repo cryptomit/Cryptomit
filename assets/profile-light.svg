@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="830" height="222" viewBox="0 0 830 222" role="img">
+  <title>nelson. born to win, built to collect.</title>
+  <desc>Aggregate counts only. 4 projects · 12+ commits · 20 builds · 9 upgrades · 2 live.</desc>
+  <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .ring, .spin, .drift { transform-box: fill-box; transform-origin: center; }
+      .ring1 { transform: scale(0.34); opacity: 0.28; }
+      .ring2 { transform: scale(0.58); opacity: 0.2; }
+      .ring3 { transform: scale(0.84); opacity: 0.12; }
+      .shimmer { opacity: 0; }
+      @keyframes expand {
+        0% { transform: scale(0.2); opacity: 0; }
+        18% { opacity: 0.4; }
+        100% { transform: scale(1); opacity: 0; }
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      @keyframes drift0 {
+        0%, 100% { transform: translate(0px, 0px); }
+        50% { transform: translate(2.2px, -1.6px); }
+      }
+      @keyframes drift1 {
+        0%, 100% { transform: translate(0px, 0px); }
+        50% { transform: translate(-1.8px, 1.5px); }
+      }
+      @keyframes drift2 {
+        0%, 100% { transform: translate(0px, 0px); }
+        50% { transform: translate(1.1px, 2px); }
+      }
+      @keyframes shimmer {
+        0% { transform: translateX(-32px); opacity: 0; }
+        18% { opacity: 0.55; }
+        82% { opacity: 0.35; }
+        100% { transform: translateX(390px); opacity: 0; }
+      }
+      .motion.ring1 { animation: expand 9.2s ease-out infinite; }
+      .motion.ring2 { animation: expand 9.2s ease-out -3.05s infinite; }
+      .motion.ring3 { animation: expand 9.2s ease-out -6.1s infinite; }
+      .motion.spin1 { animation: spin 46s linear infinite; }
+      .motion.spin2 { animation: spin 68s linear infinite reverse; }
+      .motion.d0 { animation: drift0 8.4s ease-in-out infinite; }
+      .motion.d1 { animation: drift1 10.6s ease-in-out infinite; }
+      .motion.d2 { animation: drift2 12.2s ease-in-out infinite; }
+      .motion.shimmer { animation: shimmer 3.6s ease-in-out infinite; }
+      @media (prefers-reduced-motion: reduce) {
+        .motion { animation: none !important; }
+      }
+    </style>
+  <defs>
+    <clipPath id="face">
+      <circle cx="74" cy="111" r="51"/>
+    </clipPath>
+  </defs>
+  <rect x="0.5" y="0.5" width="829" height="221" rx="6" fill="#ffffff" stroke="#d0d7de"/>
+  <g transform="translate(746,111)"><circle r="8" fill="none" stroke="#9a7b2c" stroke-width="0.6" opacity="0.35"/><circle class="ring ring1 motion" r="42" fill="none" stroke="#9a7b2c" stroke-width="0.65"/><circle class="ring ring2 motion" r="42" fill="none" stroke="#9a7b2c" stroke-width="0.65"/><circle class="ring ring3 motion" r="42" fill="none" stroke="#9a7b2c" stroke-width="0.65"/><g class="spin spin1 motion"><g transform="rotate(-22)"><ellipse rx="46" ry="15" fill="none" stroke="#9a7b2c" stroke-width="0.6" opacity="0.38"/><circle cx="46" cy="0" r="1.15" fill="#9a7b2c" opacity="0.8"/></g></g><g class="spin spin2 motion"><g transform="rotate(28)"><ellipse rx="31" ry="21" fill="none" stroke="#656d76" stroke-width="0.6" opacity="0.45"/><circle cx="31" cy="0" r="1.15" fill="#9a7b2c" opacity="0.8"/></g></g><circle class="drift d0 motion" cx="-20" cy="-28" r="0.9" fill="#1f2328" opacity="0.5"/><circle class="drift d1 motion" cx="26" cy="-20" r="0.6" fill="#1f2328" opacity="0.38"/><circle class="drift d2 motion" cx="16" cy="24" r="0.75" fill="#9a7b2c" opacity="0.7"/><circle class="drift d1 motion" cx="-28" cy="14" r="0.55" fill="#1f2328" opacity="0.42"/><circle class="drift d0 motion" cx="34" cy="6" r="0.95" fill="#1f2328" opacity="0.28"/><circle r="1.45" fill="#9a7b2c"/></g>
+  <circle cx="74" cy="111" r="52" fill="#f6f8fa"/>
+  <g clip-path="url(#face)"><circle cx="74" cy="93" r="15" fill="#656d76" fill-opacity="0.8"/><path d="M38 173 C44 121,57 103,74 103 C91 103,104 121,110 173 Z" fill="#656d76" fill-opacity="0.8"/></g>
+  <circle cx="74" cy="111" r="52" fill="none" stroke="#d0d7de" stroke-width="1"/>
+  <text x="148" y="84" fill="#1f2328" font-size="22" font-weight="600" letter-spacing="-0.02em">nelson<tspan fill="#656d76" font-size="13" font-weight="400" letter-spacing="0" dx="12" dy="-2">@cryptomit</tspan></text>
+  <text x="148" y="108" fill="#424a53" font-size="13" textLength="176" lengthAdjust="spacing">Born to win, built to collect.</text>
+  <g><title>来财</title><rect x="336" y="88" width="24" height="24" rx="1.4" fill="#c23a2b"/><g transform="translate(343.29,98.54) scale(0.00943,-0.00943)"><path d="M32 383H749L829 482Q829 482 843.5 471Q858 460 880.5 443Q903 426 927.5 407Q952 388 972 371Q968 355 943 355H40ZM73 679H720L798 776Q798 776 812 765.5Q826 755 848 738Q870 721 894 702.5Q918 684 938 667Q937 659 928.5 655Q920 651 909 651H81ZM421 854 606 836Q605 826 597.5 818.5Q590 811 569 808V-45Q569 -52 550.5 -64Q532 -76 504.5 -85.5Q477 -95 449 -95H421ZM354 383H524V367Q459 229 331.5 124.5Q204 20 26 -46L18 -35Q97 16 162.5 85Q228 154 277 231Q326 308 354 383ZM571 383Q599 332 643.5 289.5Q688 247 742.5 213.5Q797 180 858 157Q919 134 980 121L978 109Q938 99 908.5 65.5Q879 32 867 -21Q787 18 728.5 73.5Q670 129 629 205Q588 281 561 378ZM189 638Q266 618 308.5 587.5Q351 557 365 524.5Q379 492 372.5 463.5Q366 435 344.5 418Q323 401 293.5 403Q264 405 234 432Q233 468 225.5 503Q218 538 206 571.5Q194 605 181 634ZM676 643 853 574Q849 564 838.5 559Q828 554 811 555Q767 508 715 468Q663 428 612 401L602 408Q620 451 640 515.5Q660 580 676 643Z" fill="#ffffff"/></g><g transform="translate(343.19,108.6) scale(0.00939,-0.00939)"><path d="M289 220Q365 194 408 159Q451 124 467 88.5Q483 53 479 22.5Q475 -8 456 -26.5Q437 -45 410 -45Q383 -45 353 -19Q351 21 340 62.5Q329 104 313 143Q297 182 280 215ZM813 579Q777 425 690.5 301.5Q604 178 471 89L461 98Q511 162 548 245Q585 328 610.5 418.5Q636 509 650 595H813ZM888 839Q887 828 878.5 821Q870 814 851 811V64Q851 16 839.5 -17.5Q828 -51 790.5 -70.5Q753 -90 676 -97Q673 -62 668 -37.5Q663 -13 650 3Q637 20 618.5 31.5Q600 43 559 50V63Q559 63 575.5 62Q592 61 615 60Q638 59 658.5 58Q679 57 688 57Q700 57 704.5 61Q709 65 709 73V856ZM901 693Q901 693 911 682Q921 671 936.5 654Q952 637 967.5 618.5Q983 600 995 584Q994 576 986.5 572Q979 568 969 568H496L488 596H846ZM370 631Q367 621 358 614.5Q349 608 331 608Q329 496 326 402.5Q323 309 311 232.5Q299 156 269 95Q239 34 184.5 -12Q130 -58 41 -91L29 -76Q105 -25 145 41.5Q185 108 201 196Q217 284 219 399Q221 514 221 662ZM75 803 201 755H353L410 821L518 737Q513 730 504 725Q495 720 478 717V269Q478 265 451 252.5Q424 240 378 240H357V727H190V244Q190 238 165 226.5Q140 215 96 215H75V755Z" fill="#ffffff"/></g></g>
+  <defs>
+    <linearGradient id="meter" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#7d6422"/>
+      <stop offset="100%" stop-color="#9a7b2c"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="meterclip">
+      <rect x="148" y="128" width="156.52" height="4.5" rx="2.25"/>
+    </clipPath>
+  </defs>
+  <rect x="148" y="128" width="364" height="4.5" rx="2.25" fill="#eaeef2"/>
+  <g clip-path="url(#meterclip)">
+    <rect x="148" y="128" width="364" height="4.5" fill="url(#meter)"/>
+    <rect class="shimmer motion" x="148" y="128" width="28" height="4.5" fill="url(#shine)"/>
+  </g>
+  <circle cx="154.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="167.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="180.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="193.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="206.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="219.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="232.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="245.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="258.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="271.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="284.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="297.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="310.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="323.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="336.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="349.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="362.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="375.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="388.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="401.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="414.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="427.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="440.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="453.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="466.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="479.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="492.5" cy="146" r="1.55" fill="#d0d7de"/><circle cx="505.5" cy="146" r="2.05" fill="#c4a86a"/>
+  <text x="148" y="168" fill="#656d76" font-size="12">4 projects · 12+ commits · 20 builds · 9 upgrades · 2 live</text>
+</svg>

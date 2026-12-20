@@ -28,14 +28,14 @@ jobs:
 
       - name: Commit updated art
         run: |
-          git add -- assets/*.svg profile/stats.json
+          git add -A -- assets profile/stats.json README.md
           if git diff --cached --quiet; then
             echo "Profile art is unchanged."
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: refresh shipping board [skip ci]"
+          git commit -m "chore: refresh profile [skip ci]"
           branch="${GITHUB_REF_NAME:-main}"
           git push origin "HEAD:${branch}" || {
             git pull --rebase "origin" "${branch}"

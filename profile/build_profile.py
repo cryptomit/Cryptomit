@@ -1,22 +1,21 @@
 #!/usr/bin/env python3
-"""Generate the Cryptomit profile SVG set.
+"""Draw the Cryptomit profile plate.
 
-Stdlib only. Reads aggregate GitHub counts and writes dark/light art.
+One compact horizontal SVG for dark and one for light, plus the two-line
+README. Python 3 standard library only.
 
-Privacy: private repository names, client names, and build details are never
-requested into the artwork, never written to disk, and never printed.
-Only aggregate counts leave the network calls.
+Privacy: repository names, client names, and build logs never enter the
+artwork, the README, or stdout. Network calls are reduced to aggregate
+counts before anything is drawn.
 """
 
 from __future__ import annotations
 
+import base64
 import json
-import math
 import os
-import random
 import re
 import subprocess
-import sys
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -24,63 +23,69 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from letterforms import ITALIC, ITALIC_UPEM, ROMAN, ROMAN_UPEM, SEAL  # noqa: E402
-
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
 SEED_PATH = Path(__file__).resolve().parent / "stats.json"
+README_PATH = ROOT / "README.md"
 DUBAI = timezone(timedelta(hours=4))
 
-HERO_W, HERO_H = 1200, 560
-BOARD_W, BOARD_H = 1200, 640
-MUSIC_W, MUSIC_H = 1200, 156
+PLATE_W = 830
+PLATE_H = 222
+
+# Seal outlines, 来 above 财. Knocked out of the vermilion chop so the
+# plate never depends on a CJK font.
+SEAL = {
+    '来': ('M32 383H749L829 482Q829 482 843.5 471Q858 460 880.5 443Q903 426 927.5 407Q952 388 972 371Q968 355 943 355H40ZM73 679H720L798 776Q798 776 812 765.5Q826 755 848 738Q870 721 894 702.5Q918 684 938 667Q937 659 928.5 655Q920 651 909 651H81ZM421 854 606 836Q605 826 597.5 818.5Q590 811 569 808V-45Q569 -52 550.5 -64Q532 -76 504.5 -85.5Q477 -95 449 -95H421ZM354 383H524V367Q459 229 331.5 124.5Q204 20 26 -46L18 -35Q97 16 162.5 85Q228 154 277 231Q326 308 354 383ZM571 383Q599 332 643.5 289.5Q688 247 742.5 213.5Q797 180 858 157Q919 134 980 121L978 109Q938 99 908.5 65.5Q879 32 867 -21Q787 18 728.5 73.5Q670 129 629 205Q588 281 561 378ZM189 638Q266 618 308.5 587.5Q351 557 365 524.5Q379 492 372.5 463.5Q366 435 344.5 418Q323 401 293.5 403Q264 405 234 432Q233 468 225.5 503Q218 538 206 571.5Q194 605 181 634ZM676 643 853 574Q849 564 838.5 559Q828 554 811 555Q767 508 715 468Q663 428 612 401L602 408Q620 451 640 515.5Q660 580 676 643Z', (18, -95, 980, 854)),
+    '财': ('M289 220Q365 194 408 159Q451 124 467 88.5Q483 53 479 22.5Q475 -8 456 -26.5Q437 -45 410 -45Q383 -45 353 -19Q351 21 340 62.5Q329 104 313 143Q297 182 280 215ZM813 579Q777 425 690.5 301.5Q604 178 471 89L461 98Q511 162 548 245Q585 328 610.5 418.5Q636 509 650 595H813ZM888 839Q887 828 878.5 821Q870 814 851 811V64Q851 16 839.5 -17.5Q828 -51 790.5 -70.5Q753 -90 676 -97Q673 -62 668 -37.5Q663 -13 650 3Q637 20 618.5 31.5Q600 43 559 50V63Q559 63 575.5 62Q592 61 615 60Q638 59 658.5 58Q679 57 688 57Q700 57 704.5 61Q709 65 709 73V856ZM901 693Q901 693 911 682Q921 671 936.5 654Q952 637 967.5 618.5Q983 600 995 584Q994 576 986.5 572Q979 568 969 568H496L488 596H846ZM370 631Q367 621 358 614.5Q349 608 331 608Q329 496 326 402.5Q323 309 311 232.5Q299 156 269 95Q239 34 184.5 -12Q130 -58 41 -91L29 -76Q105 -25 145 41.5Q185 108 201 196Q217 284 219 399Q221 514 221 662ZM75 803 201 755H353L410 821L518 737Q513 730 504 725Q495 720 478 717V269Q478 265 451 252.5Q424 240 378 240H357V727H190V244Q190 238 165 226.5Q140 215 96 215H75V755Z', (29, -97, 995, 856)),
+}
+
+STALE_ART = (
+    "hero-dark.svg",
+    "hero-light.svg",
+    "board-dark.svg",
+    "board-light.svg",
+    "music-dark.svg",
+    "music-light.svg",
+)
+
+README = """<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/profile-dark.svg">
+  <img alt="nelson. born to win, built to collect." src="assets/profile-light.svg" width="830">
+</picture>
+
+**now playing:** [laila laila laila](https://www.youtube.com/watch?v=k70P9keuKAo) · auto-updated from shipping activity
+
+**say hi** on [x](https://x.com/crypto_mit)
+"""
 
 THEMES = {
     "dark": {
-        "bg": "#0B0D12",
-        "ink": "#F5F0E6",
-        "muted": "#A79B88",
-        "gold": "#D4AF37",
-        "gold_bright": "#F3E2A9",
-        "gold_deep": "#8C7332",
-        "disc": "#10131A",
-        "seal": "#C0392B",
-        "seal_ink": "#0B0D12",
-        "wordmark": "url(#brush)",
-        "deck": "#F5F0E6",
-        "edge": "#07090E",
-        "frame_o": 0.42,
-        "track": "#1B1F2A",
-        "cell": ["#171A22", "#4A3B18", "#7D6230", "#C6A34E", "#F0D48A"],
-        "today": "#F3E2A9",
-        "skyline": "#D4AF37",
-        "monogram": "#F5F0E6",
-        "star": "#F5F0E6",
-        "dust": "#F3E2A9",
+        "bg": "#0d1117",
+        "surface": "#161b22",
+        "border": "#30363d",
+        "ink": "#ffffff",
+        "soft": "#c9d1d9",
+        "muted": "#8b949e",
+        "gold": "#d4af37",
+        "gold_deep": "#9a7b2c",
+        "track": "#21262d",
+        "star": "#f0f6fc",
+        "dot": ("#3d444d", "#5c4a28", "#8a6d32", "#b8923e", "#d4af37"),
+        "seal": "#c23a2b",
     },
     "light": {
-        "bg": "#FAF8F4",
-        "ink": "#111318",
-        "muted": "#6F675C",
-        "gold": "#B08D32",
-        "gold_bright": "#E4C56A",
-        "gold_deep": "#7A6120",
-        "disc": "#F4EFE6",
-        "seal": "#C0392B",
-        "seal_ink": "#FAF8F4",
-        "wordmark": "#111318",
-        "deck": "#3F382F",
-        "edge": "#F1EADF",
-        "frame_o": 0.55,
-        "track": "#E8E0D2",
-        "cell": ["#EFE8DC", "#E7D5A6", "#D2B15E", "#B08D32", "#7C6118"],
-        "today": "#111318",
-        "skyline": "#8C6E1E",
-        "monogram": "#111318",
-        "star": "#B08D32",
-        "dust": "#B08D32",
+        "bg": "#ffffff",
+        "surface": "#f6f8fa",
+        "border": "#d0d7de",
+        "ink": "#1f2328",
+        "soft": "#424a53",
+        "muted": "#656d76",
+        "gold": "#9a7b2c",
+        "gold_deep": "#7d6422",
+        "track": "#eaeef2",
+        "star": "#1f2328",
+        "dot": ("#d0d7de", "#e4d7b4", "#c4a86a", "#ab8d45", "#9a7b2c"),
+        "seal": "#c23a2b",
     },
 }
 
@@ -90,12 +95,21 @@ def fnum(n: float) -> str:
     return "0" if text in ("", "-0") else text
 
 
+def esc(text: str) -> str:
+    return (
+        str(text)
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+    )
+
+
 def load_seed() -> dict:
     if SEED_PATH.is_file():
         data = json.loads(SEED_PATH.read_text())
     else:
         data = {}
-    seed = {
+    return {
         "projects": int(data.get("projects", 4)),
         "commits": str(data.get("commits", "12+")),
         "builds": int(data.get("builds", 20)),
@@ -104,7 +118,6 @@ def load_seed() -> dict:
         "weekly_goal": int(data.get("weekly_goal", 7) or 7),
         "baseline": data.get("baseline") if isinstance(data.get("baseline"), dict) else {},
     }
-    return seed
 
 
 def write_seed(seed: dict) -> None:
@@ -222,8 +235,7 @@ def authored_commit_count(owner: str, token: str | None):
     )
     if not isinstance(data, dict) or "total_count" not in data:
         return None
-    count = int(data["total_count"])
-    return count
+    return int(data["total_count"])
 
 
 def release_count(owner: str, token: str | None):
@@ -359,12 +371,12 @@ def calendar_git():
     return counts
 
 
-def activity_series(owner: str, token: str | None, today):
+def activity_series(owner: str, token: str | None, today, offline: bool):
     start = today - timedelta(days=27)
     counts = None
-    if token:
+    if not offline and token:
         counts = calendar_graphql(owner, token, start, today)
-    if counts is None:
+    if counts is None and not offline:
         counts = calendar_html(owner)
     if counts is None:
         counts = calendar_git()
@@ -401,7 +413,7 @@ def gather(seed: dict, now: datetime) -> dict:
             live["dispatches"] = workflow_run_count(full, "repository_dispatch", token)
     deltas = apply_baseline(seed, live)
     today = now.date()
-    series = activity_series(owner, None if offline else token, today)
+    series = activity_series(owner, None if offline else token, today, offline)
     week = sum(series[-7:])
     goal = max(1, int(seed["weekly_goal"]))
     percent = max(0, min(100, round(100 * week / goal)))
@@ -415,46 +427,15 @@ def gather(seed: dict, now: datetime) -> dict:
         "week": week,
         "goal": goal,
         "percent": percent,
-        "synced": now.strftime("%d %b %Y · %H:%M").upper(),
     }
 
 
-# --- Lettering ---
-
-def draw_text(glyphs, upem, text, x, y, em, fill, tracking_em=0.0, anchor="start"):
-    scale = em / upem
-    tracking = tracking_em * upem
-    advances = []
-    for ch in text:
-        if ch == " " and ch not in glyphs:
-            advances.append(upem * 0.34)
-            continue
-        if ch not in glyphs:
-            raise KeyError(ch)
-        advances.append(glyphs[ch][0])
-    total = sum(advances) + tracking * max(0, len(text) - 1)
-    width = total * scale
-    if anchor == "middle":
-        x -= width / 2
-    elif anchor == "end":
-        x -= width
-    parts = []
-    cursor = 0.0
-    for index, ch in enumerate(text):
-        if ch == " " and ch not in glyphs:
-            adv, path = upem * 0.34, ""
-        else:
-            adv, path = glyphs[ch]
-        if path:
-            tx = x + cursor * scale
-            parts.append(
-                f'<g transform="translate({fnum(tx)},{fnum(y)}) scale({scale:.5f},{-scale:.5f})">'
-                f'<path d="{path}" fill="{fill}"/></g>'
-            )
-        cursor += adv
-        if index < len(text) - 1:
-            cursor += tracking
-    return "".join(parts), width
+def counter_line(stats: dict) -> str:
+    return (
+        f"{stats['projects']} projects · {stats['commits']} commits · "
+        f"{stats['builds']} builds · {stats['upgrades']} upgrades · "
+        f"{stats['shipped']} live"
+    )
 
 
 def level_for(count: int) -> int:
@@ -469,510 +450,233 @@ def level_for(count: int) -> int:
     return 4
 
 
-def seal_paths(fill: str) -> str:
-    """来 over 财, knocked out of the vermilion plaque."""
-    blocks = []
-    boxes = [("来", 26, 18, 60), ("财", 26, 80, 58)]
-    for ch, x, y, size in boxes:
-        path, bounds = SEAL[ch]
-        x0, y0, x1, y1 = bounds
-        gw, gh = x1 - x0, y1 - y0
-        scale = size / max(gw, gh)
-        pad_x = (size - gw * scale) / 2
-        pad_y = (size - gh * scale) / 2
-        tx = x + pad_x - x0 * scale
-        ty = y + pad_y + y1 * scale
-        blocks.append(
-            f'<g transform="translate({fnum(tx)},{fnum(ty)}) scale({scale:.5f},{-scale:.5f})">'
-            f'<path d="{path}" fill="{fill}"/></g>'
-        )
-    return "".join(blocks)
-
-
 def portrait_data() -> str | None:
-    for name in ("portrait.jpg", "portrait.jpeg", "portrait.png", "portrait.webp"):
-        path = ASSETS / name
-        if path.is_file() and path.stat().st_size > 0:
-            mime = {
-                ".jpg": "image/jpeg",
-                ".jpeg": "image/jpeg",
-                ".png": "image/png",
-                ".webp": "image/webp",
-            }[path.suffix.lower()]
-            import base64
+    """Base64-inline assets/portrait.jpg whenever that file is present.
 
-            encoded = base64.b64encode(path.read_bytes()).decode("ascii")
-            return f"data:{mime};base64,{encoded}"
-    return None
+    The source HEIC is not read here. A 240×240 JPEG dropped at
+    assets/portrait.jpg is embedded on the next run. Without it, the plate
+    draws a neutral silhouette.
+    """
+    path = ASSETS / "portrait.jpg"
+    if not path.is_file() or path.stat().st_size <= 0:
+        return None
+    encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+    return f"data:image/jpeg;base64,{encoded}"
 
 
-def poly(points, fill: str) -> str:
-    pts = " ".join(f"{fnum(x)},{fnum(y)}" for x, y in points)
-    return f'<polygon points="{pts}" fill="{fill}"/>'
-
-
-def rect(x, y, w, h, fill: str) -> str:
-    return (
-        f'<rect x="{fnum(x)}" y="{fnum(y)}" width="{fnum(w)}" height="{fnum(h)}" fill="{fill}"/>'
-    )
-
-
-def skyline(cx: float, cy: float, radius: float, fill: str) -> str:
-    """Dubai frieze under the monogram: sail, tower cluster, Khalifa needle."""
-    base = cy + radius + 16
-    # Roofs stay below the CM baseline (cy - 46) so the letters stay clear.
-    parts = []
-
-    def block(x, top, w):
-        parts.append(rect(x, top, w, base - top, fill))
-
-    def peak(x, top, w, rise):
-        block(x, top, w)
-        parts.append(poly([(x - 0.5, top + 0.5), (x + w / 2, top - rise), (x + w + 0.5, top + 0.5)], fill))
-
-    block(cx - 84, cy + 22, 18)
-    block(cx - 64, cy + 4, 12)
-    parts.append(rect(cx - 59, cy - 10, 1.5, 14, fill))
-    block(cx - 50, cy + 14, 12)
-    # Burj Al Arab.
-    sail = (
-        f"M {fnum(cx - 36)} {fnum(base)} "
-        f"C {fnum(cx - 32)} {fnum(cy + 6)} {fnum(cx - 18)} {fnum(cy - 22)} {fnum(cx - 4)} {fnum(cy - 2)} "
-        f"C {fnum(cx + 8)} {fnum(cy + 16)} {fnum(cx + 4)} {fnum(cy + 46)} {fnum(cx)} {fnum(base)} Z"
-    )
-    parts.append(f'<path d="{sail}" fill="{fill}"/>')
-    block(cx + 6, cy + 10, 9)
-    peak(cx + 18, cy + 2, 12, 16)
-    peak(cx + 33, cy + 8, 10, 14)
-    # Burj Khalifa, right of centre, tallest roof still clear of the monogram.
-    tip_x = cx + 52
-    tip_y = cy - 8
-    steps = [(2.2, 0), (5.5, 16), (9, 32), (13, 48), (18, 66), (24, 84)]
-    right = [(tip_x + w / 2, tip_y + dy) for w, dy in steps]
-    left = [(tip_x - w / 2, tip_y + dy) for w, dy in reversed(steps)]
-    parts.append(
-        poly(
-            [(tip_x, tip_y)]
-            + right
-            + [(tip_x + steps[-1][0] / 2, base), (tip_x - steps[-1][0] / 2, base)]
-            + left,
-            fill,
+def chop(x: float, y: float, size: float, plate: str, vermilion: str) -> str:
+    """来 over 财, knocked out of a small vermilion square."""
+    pad = size * 0.08
+    inner = size - pad * 2
+    slot = inner / 2
+    parts = [
+        "<title>来财</title>",
+        f'<rect x="{fnum(x)}" y="{fnum(y)}" width="{fnum(size)}" height="{fnum(size)}" '
+        f'rx="1.4" fill="{vermilion}"/>',
+    ]
+    for row, ch in enumerate(("来", "财")):
+        path, (x0, y0, x1, y1) = SEAL[ch]
+        gw, gh = x1 - x0, y1 - y0
+        scale = (slot * 0.9) / max(gw, gh)
+        drawn_w = gw * scale
+        drawn_h = gh * scale
+        slot_x = x + pad
+        slot_y = y + pad + row * slot
+        tx = slot_x + (inner - drawn_w) / 2 - x0 * scale
+        ty = slot_y + (slot - drawn_h) / 2 + y1 * scale
+        parts.append(
+            f'<g transform="translate({fnum(tx)},{fnum(ty)}) scale({scale:.5f},{-scale:.5f})">'
+            f'<path d="{path}" fill="{plate}"/></g>'
         )
+    return "<g>" + "".join(parts) + "</g>"
+
+
+def silhouette(cx: float, cy: float, muted: str) -> str:
+    """Neutral monochrome bust. No monogram."""
+    head_y = cy - 18
+    crest = head_y + 10
+    return (
+        f'<circle cx="{fnum(cx)}" cy="{fnum(head_y)}" r="15" fill="{muted}" fill-opacity="0.8"/>'
+        f'<path d="M{fnum(cx - 36)} {fnum(cy + 62)} '
+        f'C{fnum(cx - 30)} {fnum(crest + 18)},{fnum(cx - 17)} {fnum(crest)},{fnum(cx)} {fnum(crest)} '
+        f'C{fnum(cx + 17)} {fnum(crest)},{fnum(cx + 30)} {fnum(crest + 18)},{fnum(cx + 36)} {fnum(cy + 62)} Z" '
+        f'fill="{muted}" fill-opacity="0.8"/>'
     )
-    block(cx + 70, cy + 12, 11)
-    return "".join(parts)
 
 
-def style_block(extra: str) -> str:
-    return f"""<style>
-      text {{
-        font-family: "Gill Sans", "Avenir Next", "Trebuchet MS", "Segoe UI", Helvetica, Arial, sans-serif;
-      }}
-      @media (prefers-reduced-motion: reduce) {{
-        .motion {{ animation: none !important; }}
-      }}
-      {extra}
+def style_block() -> str:
+    return """<style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .ring, .spin, .drift { transform-box: fill-box; transform-origin: center; }
+      .ring1 { transform: scale(0.34); opacity: 0.28; }
+      .ring2 { transform: scale(0.58); opacity: 0.2; }
+      .ring3 { transform: scale(0.84); opacity: 0.12; }
+      .shimmer { opacity: 0; }
+      @keyframes expand {
+        0% { transform: scale(0.2); opacity: 0; }
+        18% { opacity: 0.4; }
+        100% { transform: scale(1); opacity: 0; }
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      @keyframes drift0 {
+        0%, 100% { transform: translate(0px, 0px); }
+        50% { transform: translate(2.2px, -1.6px); }
+      }
+      @keyframes drift1 {
+        0%, 100% { transform: translate(0px, 0px); }
+        50% { transform: translate(-1.8px, 1.5px); }
+      }
+      @keyframes drift2 {
+        0%, 100% { transform: translate(0px, 0px); }
+        50% { transform: translate(1.1px, 2px); }
+      }
+      @keyframes shimmer {
+        0% { transform: translateX(-32px); opacity: 0; }
+        18% { opacity: 0.55; }
+        82% { opacity: 0.35; }
+        100% { transform: translateX(390px); opacity: 0; }
+      }
+      .motion.ring1 { animation: expand 9.2s ease-out infinite; }
+      .motion.ring2 { animation: expand 9.2s ease-out -3.05s infinite; }
+      .motion.ring3 { animation: expand 9.2s ease-out -6.1s infinite; }
+      .motion.spin1 { animation: spin 46s linear infinite; }
+      .motion.spin2 { animation: spin 68s linear infinite reverse; }
+      .motion.d0 { animation: drift0 8.4s ease-in-out infinite; }
+      .motion.d1 { animation: drift1 10.6s ease-in-out infinite; }
+      .motion.d2 { animation: drift2 12.2s ease-in-out infinite; }
+      .motion.shimmer { animation: shimmer 3.6s ease-in-out infinite; }
+      @media (prefers-reduced-motion: reduce) {
+        .motion { animation: none !important; }
+      }
     </style>"""
 
 
-def hero_css(cx: float, cy: float) -> str:
-    motes = []
-    rings = []
-    # Outward stardust. Circles are placed at their resting point; motion
-    # travels from the singularity so a reduced-motion freeze still reads.
-    for i in range(18):
-        angle = math.radians(-180 + i * (360 / 18) + (i % 3) * 6)
-        dist = 54 + (i * 23) % 168
-        dx = math.cos(angle) * dist
-        dy = math.sin(angle) * dist * 0.72
-        dur = 9 + (i % 5) * 1.4
-        delay = (i * 1.7) % dur
-        motes.append(
-            f"""@keyframes mote{i} {{
-        0% {{ transform: translate({fnum(-dx)}px, {fnum(-dy)}px); opacity: 0; }}
-        18% {{ opacity: .9; }}
-        100% {{ transform: translate(0px, 0px); opacity: 0; }}
-      }}
-      .mote{i} {{
-        animation: mote{i} {fnum(dur)}s linear infinite;
-        animation-delay: -{fnum(delay)}s;
-      }}"""
-        )
-    for i, dur in enumerate((26, 18, 34)):
-        rings.append(
-            f"""@keyframes flow{i} {{ to {{ stroke-dashoffset: -640; }} }}
-      .flow{i} {{ animation: flow{i} {dur}s linear infinite; }}"""
-        )
-    return f"""
-      @keyframes bang {{
-        0% {{ transform: scale(0.05); opacity: 0; }}
-        14% {{ opacity: .65; }}
-        100% {{ transform: scale(1); opacity: 0; }}
-      }}
-      .shock {{
-        transform-box: fill-box;
-        transform-origin: center;
-        vector-effect: non-scaling-stroke;
-        animation: bang 8.4s ease-out infinite;
-      }}
-      @keyframes core {{
-        0%, 100% {{ transform: scale(0.82); opacity: .75; }}
-        50% {{ transform: scale(1.18); opacity: 1; }}
-      }}
-      .core {{
-        transform-box: fill-box;
-        transform-origin: center;
-        animation: core 3.6s ease-in-out infinite;
-      }}
-      @keyframes twinkle {{
-        0%, 100% {{ opacity: .15; }}
-        50% {{ opacity: .95; }}
-      }}
-      .tw {{ animation: twinkle 4.8s ease-in-out infinite; }}
-      {"".join(rings)}
-      {"".join(motes)}
-    """
-
-
-def hero_svg(theme_name: str, theme: dict) -> str:
-    t = theme
-    cx, cy = 820, 392
-    coin_x, coin_y, coin_r = 164, 286, 112
-    word_x, word_y = 312, 268
-    word, word_w = draw_text(
-        ROMAN, ROMAN_UPEM, "CRYPTOMIT", word_x, word_y, 78, t["wordmark"], 0.145
-    )
-    deck, _deck_w = draw_text(
-        ITALIC, ITALIC_UPEM, "Born to win, built to collect.", word_x, 328, 30, t["deck"], 0.028
-    )
-    mono, _mw = draw_text(
-        ROMAN, ROMAN_UPEM, "CM", coin_x, coin_y - 46, 56, t["monogram"], -0.02, "middle"
-    )
-    rng = random.Random(0xC0FFEE)
-    stars = []
-    for i in range(56):
-        sx = rng.uniform(24, HERO_W - 24)
-        sy = rng.uniform(20, HERO_H - 20)
-        sr = rng.choice((0.6, 0.8, 0.8, 1.1, 1.4))
-        opacity = 0.12 + rng.random() * 0.38
-        delay = rng.uniform(0, 4.8)
-        klass = "tw motion" if i % 3 == 0 else ""
-        style = f' style="animation-delay:-{fnum(delay)}s"' if klass else ""
-        stars.append(
-            f'<circle class="{klass}"{style} cx="{fnum(sx)}" cy="{fnum(sy)}" r="{fnum(sr)}" '
-            f'fill="{t["star"]}" opacity="{fnum(opacity)}"/>'
-        )
-    orbits = []
-    for index, (rx, ry, dash, opacity, width) in enumerate(
-        ((268, 86, "1.5 9", 0.28, 0.8), (188, 58, "2.2 12", 0.4, 0.9), (112, 34, "1 7", 0.5, 0.7))
-    ):
-        orbits.append(
-            f'<ellipse cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" fill="none" '
-            f'stroke="{t["gold"]}" stroke-width="{width}" opacity="{opacity}"/>'
-        )
-        orbits.append(
-            f'<ellipse class="flow{index} motion" cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" fill="none" '
-            f'stroke="{t["gold_bright"]}" stroke-width="{width + 0.35}" stroke-dasharray="{dash}" '
-            f'stroke-linecap="round" opacity="0.85"/>'
-        )
-        orbits.append(
-            f'<ellipse class="flow{index} motion" cx="{cx}" cy="{cy}" rx="{rx}" ry="{ry}" fill="none" '
-            f'stroke="{t["gold_bright"]}" stroke-width="1.4" stroke-dasharray="22 520" '
-            f'stroke-linecap="round" opacity="0.9" style="animation-duration:{18 + index * 6}s"/>'
-        )
-    shocks = []
-    for index, (radius, delay) in enumerate(((250, 0), (190, -2.8), (130, -5.6))):
-        shocks.append(
-            f'<circle class="shock motion" cx="{cx}" cy="{cy}" r="{radius}" fill="none" '
-            f'stroke="{t["gold"]}" stroke-width="1.1" style="animation-delay:{delay}s"/>'
-        )
-    dust = []
-    for i in range(18):
-        angle = math.radians(-180 + i * (360 / 18) + (i % 3) * 6)
-        dist = 54 + (i * 23) % 168
-        dx = math.cos(angle) * dist
-        dy = math.sin(angle) * dist * 0.72
-        dust.append(
-            f'<circle class="mote{i} motion" cx="{fnum(cx + dx)}" cy="{fnum(cy + dy)}" r="{1.15 if i % 4 else 1.6}" '
-            f'fill="{t["dust"]}"/>'
-        )
-    ticks = []
-    for i in range(12):
-        ang = math.radians(i * 30 - 90)
-        inner = coin_r + 4
-        outer = coin_r + (11 if i % 3 == 0 else 7)
-        ticks.append(
-            f'<line x1="{fnum(coin_x + math.cos(ang) * inner)}" y1="{fnum(coin_y + math.sin(ang) * inner)}" '
-            f'x2="{fnum(coin_x + math.cos(ang) * outer)}" y2="{fnum(coin_y + math.sin(ang) * outer)}" '
-            f'stroke="{t["gold"]}" stroke-width="{1.15 if i % 3 == 0 else 0.6}"/>'
-        )
-    photo = portrait_data()
-    portrait = ""
-    if photo:
-        portrait = (
-            f'<image href="{photo}" x="{fnum(coin_x - (coin_r - 7))}" y="{fnum(coin_y - (coin_r - 7))}" '
-            f'width="{fnum((coin_r - 7) * 2)}" height="{fnum((coin_r - 7) * 2)}" '
-            f'preserveAspectRatio="xMidYMid slice" clip-path="url(#coin)"/>'
-        )
-    rule_w = min(220, word_w * 0.34)
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{HERO_W}" height="{HERO_H}" viewBox="0 0 {HERO_W} {HERO_H}" role="img">
-  <title>CRYPTOMIT — Born to win, built to collect.</title>
-  <desc>CRYPTOMIT. Born to win, built to collect. Vermilion chop seal embossed 来财. Dubai.</desc>
-  {style_block(hero_css(cx, cy))}
-  <defs>
-    <linearGradient id="brush" gradientUnits="userSpaceOnUse" x1="300" y1="0" x2="980" y2="0">
-      <stop offset="0%" stop-color="{t["gold_deep"]}"/>
-      <stop offset="20%" stop-color="{t["gold_bright"]}"/>
-      <stop offset="42%" stop-color="{t["gold"]}"/>
-      <stop offset="58%" stop-color="{t["gold_bright"]}"/>
-      <stop offset="78%" stop-color="{t["gold"]}"/>
-      <stop offset="100%" stop-color="{t["gold_deep"]}"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="{t["gold_bright"]}" stop-opacity="0.9"/>
-      <stop offset="35%" stop-color="{t["gold"]}" stop-opacity="0.28"/>
-      <stop offset="100%" stop-color="{t["gold"]}" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="field" cx="50%" cy="46%" r="78%">
-      <stop offset="0%" stop-color="{t["bg"]}"/>
-      <stop offset="62%" stop-color="{t["bg"]}"/>
-      <stop offset="100%" stop-color="{t["edge"]}"/>
-    </radialGradient>
-    <clipPath id="coin">
-      <circle cx="{coin_x}" cy="{coin_y}" r="{coin_r - 7}"/>
-    </clipPath>
-  </defs>
-  <rect width="{HERO_W}" height="{HERO_H}" fill="url(#field)"/>
-  {"".join(stars)}
-  {"".join(orbits)}
-  {"".join(shocks)}
-  <circle cx="{cx}" cy="{cy}" r="46" fill="url(#glow)"/>
-  <circle class="core motion" cx="{cx}" cy="{cy}" r="4.2" fill="{t["gold_bright"]}"/>
-  {"".join(dust)}
-  {"".join(ticks)}
-  <circle cx="{coin_x}" cy="{coin_y}" r="{coin_r}" fill="none" stroke="{t["gold"]}" stroke-width="1.25"/>
-  <circle cx="{coin_x}" cy="{coin_y}" r="{coin_r - 5}" fill="none" stroke="{t["gold"]}" stroke-width="0.45" opacity="0.75"/>
-  <g clip-path="url(#coin)">
-    <circle cx="{coin_x}" cy="{coin_y}" r="{coin_r - 7}" fill="{t["disc"]}"/>
-    {skyline(coin_x, coin_y, coin_r - 7, t["skyline"])}
-    {mono}
-  </g>
-  {portrait}
-  <text x="{word_x}" y="186" fill="{t["gold"]}" font-size="11" letter-spacing="0.42em">DUBAI</text>
-  {word}
-  <line x1="{word_x}" y1="292" x2="{fnum(word_x + rule_w)}" y2="292" stroke="{t["gold"]}" stroke-width="1"/>
-  {deck}
-  <g transform="translate(1004,64) rotate(-11 56 75)">
-    <rect x="3" y="4" width="112" height="150" fill="{t["seal"]}" opacity="0.28"/>
-    <rect width="112" height="150" fill="{t["seal"]}"/>
-    <rect x="7" y="7" width="98" height="136" fill="none" stroke="{t["seal_ink"]}" stroke-width="1.4"/>
-    <rect x="11" y="11" width="90" height="128" fill="none" stroke="{t["seal_ink"]}" stroke-width="0.6" opacity="0.8"/>
-    {seal_paths(t["seal_ink"])}
-  </g>
-</svg>
-"""
-
-
-def board_css() -> str:
-    return """
-      @keyframes shimmer {
-        0% { transform: translateX(-90px); opacity: 0; }
-        18% { opacity: .7; }
-        82% { opacity: .55; }
-        100% { transform: translateX(760px); opacity: 0; }
-      }
-      .shimmer { animation: shimmer 2.8s ease-in-out infinite; }
-    """
-
-
-def board_svg(theme: dict, stats: dict) -> str:
-    t = theme
-    pad = 52
-    inner = BOARD_W - pad * 2
-    percent = int(stats["percent"])
-    track_x, track_y, track_h = pad, 168, 16
-    track_w = inner
-    fill_w = 0 if percent <= 0 else max(track_h, track_w * percent / 100)
-    gap_x = 12
-    cell_w = (inner - gap_x * 6) / 7
-    cell_h = 32
-    gap_y = 9
-    grid_y = 292
-    series = stats["series"]
-    labels = stats["weekday_labels"]
-    cells = []
-    for index, count in enumerate(series):
-        col = index % 7
-        row = index // 7
-        x = pad + col * (cell_w + gap_x)
-        y = grid_y + row * (cell_h + gap_y)
-        lvl = level_for(count)
-        stroke = ""
-        if index == len(series) - 1:
-            stroke = f' stroke="{t["today"]}" stroke-width="1.4"'
-        cells.append(
-            f'<rect x="{fnum(x)}" y="{fnum(y)}" width="{fnum(cell_w)}" height="{cell_h}" rx="2" '
-            f'fill="{t["cell"][lvl]}"{stroke}/>'
-        )
-    headers = []
-    for col, label in enumerate(labels):
-        x = pad + col * (cell_w + gap_x) + cell_w / 2
-        headers.append(
-            f'<text x="{fnum(x)}" y="{grid_y - 12}" text-anchor="middle" fill="{t["muted"]}" '
-            f'font-size="10" letter-spacing="0.18em">{label}</text>'
-        )
-    legend = []
-    legend_x = BOARD_W - pad - 78 - (5 * 14 + 4 * 6)
-    for i in range(5):
-        legend.append(
-            f'<rect x="{legend_x + i * 20}" y="232" width="14" height="10" rx="1" fill="{t["cell"][i]}"/>'
-        )
-    metrics = [
-        (stats["projects"], "PROJECTS"),
-        (stats["commits"], "COMMITS"),
-        (stats["builds"], "BUILDS"),
-        (stats["upgrades"], "UPGRADES"),
-        (stats["shipped"], "SHIPPED"),
+def cosmos(cx: float, cy: float, theme: dict) -> str:
+    """Thin expanding rings, two quiet orbits, a few drifting stars."""
+    gold = theme["gold"]
+    star = theme["star"]
+    parts = [
+        f'<g transform="translate({fnum(cx)},{fnum(cy)})">',
+        f'<circle r="8" fill="none" stroke="{gold}" stroke-width="0.6" opacity="0.35"/>',
+        f'<circle class="ring ring1 motion" r="42" fill="none" stroke="{gold}" stroke-width="0.65"/>',
+        f'<circle class="ring ring2 motion" r="42" fill="none" stroke="{gold}" stroke-width="0.65"/>',
+        f'<circle class="ring ring3 motion" r="42" fill="none" stroke="{gold}" stroke-width="0.65"/>',
     ]
-    figures = []
-    col_w = inner / 5
-    for index, (value, label) in enumerate(metrics):
-        center = pad + col_w * index + col_w / 2
-        figures.append(
-            draw_text(ROMAN, ROMAN_UPEM, value, center, 548, 48, t["wordmark"], 0.02, "middle")[0]
+    orbits = (
+        (46, 15, -22, "spin1", gold, 0.38),
+        (31, 21, 28, "spin2", theme["muted"], 0.45),
+    )
+    for rx, ry, angle, klass, stroke, opacity in orbits:
+        parts.append(f'<g class="spin {klass} motion">')
+        parts.append(f'<g transform="rotate({angle})">')
+        parts.append(
+            f'<ellipse rx="{rx}" ry="{ry}" fill="none" stroke="{stroke}" '
+            f'stroke-width="0.6" opacity="{opacity}"/>'
         )
-        figures.append(
-            f'<text x="{fnum(center)}" y="578" text-anchor="middle" fill="{t["muted"]}" '
-            f'font-size="11" letter-spacing="0.28em">{label}</text>'
+        parts.append(
+            f'<circle cx="{rx}" cy="0" r="1.15" fill="{gold}" opacity="0.8"/>'
         )
-        if index:
-            x = pad + col_w * index
-            figures.append(
-                f'<line x1="{fnum(x)}" y1="512" x2="{fnum(x)}" y2="586" stroke="{t["gold"]}" '
-                f'stroke-opacity="0.28" stroke-width="1"/>'
-            )
-    pill = f"LAST SYNCED · {stats['synced']} · UTC+4 (DUBAI)"
-    pill_w = 468
-    pill_x = BOARD_W - pad - pill_w
-    sub = f"{stats['week']} THIS WEEK   ·   GOAL {stats['goal']}"
-    percent_art = draw_text(
-        ROMAN, ROMAN_UPEM, f"{percent}%", BOARD_W - pad, 132, 36, t["wordmark"], 0.02, "end"
-    )[0]
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{BOARD_W}" height="{BOARD_H}" viewBox="0 0 {BOARD_W} {BOARD_H}" role="img">
-  <title>Live shipping progress</title>
-  <desc>Aggregate telemetry only. Projects {stats["projects"]}. Commits {stats["commits"]}. Builds {stats["builds"]}. Version upgrades {stats["upgrades"]}. Live shipped {stats["shipped"]}. {pill}.</desc>
-  {style_block(board_css())}
-  <defs>
-    <linearGradient id="brush" gradientUnits="userSpaceOnUse" x1="52" y1="0" x2="1148" y2="0">
-      <stop offset="0%" stop-color="{t["gold_deep"]}"/>
-      <stop offset="28%" stop-color="{t["gold_bright"]}"/>
-      <stop offset="50%" stop-color="{t["gold"]}"/>
-      <stop offset="74%" stop-color="{t["gold_bright"]}"/>
-      <stop offset="100%" stop-color="{t["gold_deep"]}"/>
+        parts.append("</g></g>")
+    stars = (
+        (-20, -28, 0.9, 0.5, "d0", False),
+        (26, -20, 0.6, 0.38, "d1", False),
+        (16, 24, 0.75, 0.7, "d2", True),
+        (-28, 14, 0.55, 0.42, "d1", False),
+        (34, 6, 0.95, 0.28, "d0", False),
+    )
+    for dx, dy, radius, opacity, klass, warm in stars:
+        fill = gold if warm else star
+        parts.append(
+            f'<circle class="drift {klass} motion" cx="{dx}" cy="{dy}" r="{radius}" '
+            f'fill="{fill}" opacity="{opacity}"/>'
+        )
+    parts.append(f'<circle r="1.45" fill="{gold}"/>')
+    parts.append("</g>")
+    return "".join(parts)
+
+
+def meter(x: float, y: float, width: float, height: float, percent: int, theme: dict) -> str:
+    fill_w = 0 if percent <= 0 else max(height, width * percent / 100)
+    return f"""<defs>
+    <linearGradient id="meter" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="{theme["gold_deep"]}"/>
+      <stop offset="100%" stop-color="{theme["gold"]}"/>
     </linearGradient>
     <linearGradient id="shine" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0"/>
-      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.85"/>
-      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
     </linearGradient>
-    <clipPath id="fillclip">
-      <rect x="{track_x}" y="{track_y}" width="{fnum(fill_w)}" height="{track_h}" rx="{track_h / 2}"/>
+    <clipPath id="meterclip">
+      <rect x="{fnum(x)}" y="{fnum(y)}" width="{fnum(fill_w)}" height="{fnum(height)}" rx="{fnum(height / 2)}"/>
     </clipPath>
   </defs>
-  <rect width="{BOARD_W}" height="{BOARD_H}" fill="{t["bg"]}"/>
-  <rect x="28" y="28" width="{BOARD_W - 56}" height="{BOARD_H - 56}" fill="none" stroke="{t["gold"]}" stroke-opacity="{t["frame_o"]}" stroke-width="1"/>
-  <text x="{pad}" y="78" fill="{t["gold"]}" font-size="12" letter-spacing="0.42em">LIVE BOARD</text>
-  <text x="{pad}" y="112" fill="{t["ink"]}" font-size="28" letter-spacing="0.08em">Shipping progress</text>
-  <rect x="{pill_x}" y="58" width="{pill_w}" height="28" rx="14" fill="none" stroke="{t["gold"]}" stroke-opacity="0.65"/>
-  <text x="{pill_x + pill_w / 2}" y="76" text-anchor="middle" fill="{t["gold"]}" font-size="10" letter-spacing="0.08em">{pill}</text>
-  <text x="{pad}" y="156" fill="{t["muted"]}" font-size="11" letter-spacing="0.32em">WEEKLY VELOCITY</text>
-  {percent_art}
-  <rect x="{track_x}" y="{track_y}" width="{track_w}" height="{track_h}" rx="{track_h / 2}" fill="{t["track"]}"/>
-  <g clip-path="url(#fillclip)">
-    <rect x="{track_x}" y="{track_y}" width="{track_w}" height="{track_h}" fill="url(#brush)"/>
-    <rect class="shimmer motion" x="{track_x}" y="{track_y}" width="90" height="{track_h}" fill="url(#shine)"/>
-  </g>
-  <text x="{pad}" y="206" fill="{t["muted"]}" font-size="11" letter-spacing="0.22em">{sub}</text>
-  <text x="{pad}" y="242" fill="{t["gold"]}" font-size="11" letter-spacing="0.32em">28-DAY CONSISTENCY</text>
-  <text x="{legend_x - 58}" y="241" fill="{t["muted"]}" font-size="9" letter-spacing="0.16em">QUIET</text>
-  {"".join(legend)}
-  <text x="{legend_x + 5 * 20 + 4}" y="241" fill="{t["muted"]}" font-size="9" letter-spacing="0.16em">ACTIVE</text>
-  {"".join(headers)}
-  {"".join(cells)}
-  <line x1="{pad}" y1="492" x2="{BOARD_W - pad}" y2="492" stroke="{t["gold"]}" stroke-opacity="0.28"/>
-  {"".join(figures)}
-</svg>
-"""
+  <rect x="{fnum(x)}" y="{fnum(y)}" width="{fnum(width)}" height="{fnum(height)}" rx="{fnum(height / 2)}" fill="{theme["track"]}"/>
+  <g clip-path="url(#meterclip)">
+    <rect x="{fnum(x)}" y="{fnum(y)}" width="{fnum(width)}" height="{fnum(height)}" fill="url(#meter)"/>
+    <rect class="shimmer motion" x="{fnum(x)}" y="{fnum(y)}" width="28" height="{fnum(height)}" fill="url(#shine)"/>
+  </g>"""
 
 
-def music_css() -> str:
-    return """
-      @keyframes eq {
-        0% { transform: scaleY(0.32); }
-        18% { transform: scaleY(0.92); }
-        36% { transform: scaleY(0.46); }
-        54% { transform: scaleY(1); }
-        72% { transform: scaleY(0.38); }
-        88% { transform: scaleY(0.74); }
-        100% { transform: scaleY(0.32); }
-      }
-      .bar {
-        transform-box: fill-box;
-        transform-origin: center bottom;
-        animation: eq 1.15s ease-in-out infinite;
-      }
-      @keyframes pulse {
-        0%, 100% { opacity: .35; }
-        50% { opacity: 1; }
-      }
-      .pulse { animation: pulse 1.8s ease-in-out infinite; }
-    """
-
-
-def music_svg(theme: dict) -> str:
-    t = theme
-    title, _w = draw_text(
-        ROMAN, ROMAN_UPEM, "LAILA LAILA LAILA", 78, 108, 32, t["wordmark"], 0.16
-    )
-    heights = [18, 32, 24, 48, 40, 64, 30, 56, 44, 70, 36, 60, 28, 50, 22, 42, 16, 34]
-    bars = []
-    bar_w, gap = 5, 8
-    bottom = 118
-    start = MUSIC_W - 56 - (len(heights) * bar_w + (len(heights) - 1) * gap)
-    for i, h in enumerate(heights):
-        x = start + i * (bar_w + gap)
-        y = bottom - h
-        dur = 0.95 + (i % 6) * 0.11
-        delay = -(i * 0.14)
-        bars.append(
-            f'<rect class="bar motion" x="{x}" y="{y}" width="{bar_w}" height="{h}" rx="1.2" '
-            f'fill="url(#brush)" style="animation-duration:{fnum(dur)}s;animation-delay:{fnum(delay)}s"/>'
+def day_rail(x: float, y: float, width: float, series: list[int], theme: dict) -> str:
+    count = len(series)
+    step = width / count
+    dots = []
+    for index, value in enumerate(series):
+        cx = x + step * index + step / 2
+        level = level_for(value)
+        radius = 2.05 if index == count - 1 and value else 1.55
+        dots.append(
+            f'<circle cx="{fnum(cx)}" cy="{fnum(y)}" r="{radius}" fill="{theme["dot"][level]}"/>'
         )
-    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{MUSIC_W}" height="{MUSIC_H}" viewBox="0 0 {MUSIC_W} {MUSIC_H}" role="img">
-  <title>NOW PLAYING · LAILA LAILA LAILA</title>
-  <desc>Now playing. Laila Laila Laila. A golden equalizer, since GitHub does not play audio inside the profile.</desc>
-  {style_block(music_css())}
+    return "".join(dots)
+
+
+def profile_svg(theme: dict, stats: dict, photo: str | None) -> str:
+    t = theme
+    line = counter_line(stats)
+    # Lockup. The circle is the vertical spine; type sits inside its span.
+    cx, cy, radius = 74, 111, 52
+    text_x = 148
+    name_y = 84
+    tag_y = 108
+    # Locked width so the chop sits just after the sentence in every sans.
+    tag_w = 176
+    bar_x, bar_y, bar_w, bar_h = 148, 128, 364, 4.5
+    dot_y = 146
+    count_y = 168
+    seal_size = 24
+    seal_x, seal_y = text_x + tag_w + 12, 88
+    cosmos_x, cosmos_y = 746, 111
+    portrait = (
+        f'<image href="{photo}" x="{fnum(cx - radius + 1)}" y="{fnum(cy - radius + 1)}" '
+        f'width="{fnum((radius - 1) * 2)}" height="{fnum((radius - 1) * 2)}" '
+        f'preserveAspectRatio="xMidYMid slice" clip-path="url(#face)"/>'
+        if photo
+        else silhouette(cx, cy, t["muted"])
+    )
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{PLATE_W}" height="{PLATE_H}" viewBox="0 0 {PLATE_W} {PLATE_H}" role="img">
+  <title>nelson. born to win, built to collect.</title>
+  <desc>Aggregate counts only. {esc(line)}.</desc>
+  {style_block()}
   <defs>
-    <linearGradient id="brush" x1="0" y1="1" x2="0" y2="0">
-      <stop offset="0%" stop-color="{t["gold_deep"]}"/>
-      <stop offset="55%" stop-color="{t["gold"]}"/>
-      <stop offset="100%" stop-color="{t["gold_bright"]}"/>
-    </linearGradient>
+    <clipPath id="face">
+      <circle cx="{cx}" cy="{cy}" r="{radius - 1}"/>
+    </clipPath>
   </defs>
-  <rect width="{MUSIC_W}" height="{MUSIC_H}" fill="{t["bg"]}"/>
-  <rect x="28" y="22" width="{MUSIC_W - 56}" height="{MUSIC_H - 44}" fill="none" stroke="{t["gold"]}" stroke-opacity="{t["frame_o"]}" stroke-width="1"/>
-  <rect class="pulse motion" x="52" y="58" width="3" height="58" fill="{t["gold"]}"/>
-  <text x="72" y="68" fill="{t["gold"]}" font-size="11" letter-spacing="0.38em">NOW PLAYING</text>
-  {title}
-  {"".join(bars)}
+  <rect x="0.5" y="0.5" width="{PLATE_W - 1}" height="{PLATE_H - 1}" rx="6" fill="{t["bg"]}" stroke="{t["border"]}"/>
+  {cosmos(cosmos_x, cosmos_y, t)}
+  <circle cx="{cx}" cy="{cy}" r="{radius}" fill="{t["surface"]}"/>
+  <g clip-path="url(#face)">{portrait}</g>
+  <circle cx="{cx}" cy="{cy}" r="{radius}" fill="none" stroke="{t["border"]}" stroke-width="1"/>
+  <text x="{text_x}" y="{name_y}" fill="{t["ink"]}" font-size="22" font-weight="600" letter-spacing="-0.02em">nelson<tspan fill="{t["muted"]}" font-size="13" font-weight="400" letter-spacing="0" dx="12" dy="-2">@cryptomit</tspan></text>
+  <text x="{text_x}" y="{tag_y}" fill="{t["soft"]}" font-size="13" textLength="{tag_w}" lengthAdjust="spacing">Born to win, built to collect.</text>
+  {chop(seal_x, seal_y, seal_size, t["bg"], t["seal"])}
+  {meter(bar_x, bar_y, bar_w, bar_h, int(stats["percent"]), t)}
+  {day_rail(bar_x, dot_y, bar_w, stats["series"], t)}
+  <text x="{text_x}" y="{count_y}" fill="{t["muted"]}" font-size="12">{esc(line)}</text>
 </svg>
 """
-
-
-def weekday_labels(today) -> list[str]:
-    names = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]
-    start = today - timedelta(days=27)
-    return [names[(start.weekday() + col) % 7] for col in range(7)]
 
 
 def validate(path: Path) -> None:
@@ -983,63 +687,89 @@ def validate(path: Path) -> None:
         raise SystemExit(f"{path.name} contains an event handler")
     if "javascript:" in text.lower():
         raise SystemExit(f"{path.name} contains a javascript URL")
-    ET.fromstring(text.encode("utf-8"))
+    root = ET.fromstring(text.encode("utf-8"))
+    if root.get("width") != str(PLATE_W):
+        raise SystemExit(f"{path.name} width is {root.get('width')}")
+    height = float(root.get("height") or 0)
+    if not 215 <= height <= 230:
+        raise SystemExit(f"{path.name} height {height} is outside 215–230")
+    for item in (
+        "nelson",
+        "@cryptomit",
+        "Born to win, built to collect.",
+        "来财",
+        "projects ·",
+        "commits ·",
+        "builds ·",
+        "upgrades ·",
+        "live",
+        "@keyframes",
+        "prefers-reduced-motion",
+    ):
+        if item not in text:
+            raise SystemExit(f"{path.name} is missing {item}")
+    for banned in ("CRYPTOMIT", "LAST SYNCED", "NOW PLAYING", "DUBAI", "<script"):
+        if banned in text:
+            raise SystemExit(f"{path.name} still contains {banned}")
 
 
 def build() -> dict:
+    if "来" not in SEAL or "财" not in SEAL:
+        raise SystemExit("seal outlines are missing")
     now = datetime.now(DUBAI).replace(second=0, microsecond=0)
     seed = load_seed()
     before = json.dumps(seed.get("baseline") or {}, sort_keys=True)
     stats = gather(seed, now)
-    stats["weekday_labels"] = weekday_labels(now.date())
     after = json.dumps(seed.get("baseline") or {}, sort_keys=True)
     if after != before:
         write_seed(seed)
     ASSETS.mkdir(parents=True, exist_ok=True)
+    for name in STALE_ART:
+        stale = ASSETS / name
+        if stale.exists():
+            stale.unlink()
+    photo = portrait_data()
     files = {
-        "hero-dark.svg": hero_svg("dark", THEMES["dark"]),
-        "hero-light.svg": hero_svg("light", THEMES["light"]),
-        "board-dark.svg": board_svg(THEMES["dark"], stats),
-        "board-light.svg": board_svg(THEMES["light"], stats),
-        "music-dark.svg": music_svg(THEMES["dark"]),
-        "music-light.svg": music_svg(THEMES["light"]),
+        "profile-dark.svg": profile_svg(THEMES["dark"], stats, photo),
+        "profile-light.svg": profile_svg(THEMES["light"], stats, photo),
     }
     for name, svg in files.items():
         path = ASSETS / name
         path.write_text(svg)
         validate(path)
-    readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    required = [
+    dark = (ASSETS / "profile-dark.svg").read_text(encoding="utf-8")
+    light = (ASSETS / "profile-light.svg").read_text(encoding="utf-8")
+    if "#0d1117" not in dark or "#d4af37" not in dark:
+        raise SystemExit("dark plate is missing its github surface or gold accent")
+    if "#ffffff" not in light or "#9a7b2c" not in light or "#161b22" in light:
+        raise SystemExit("light plate colors drifted")
+    if photo:
+        if dark.count("data:image/jpeg;base64,") != 1:
+            raise SystemExit("portrait was not inlined")
+    elif "<image " in dark:
+        raise SystemExit("placeholder plate should not embed an image")
+    README_PATH.write_text(README)
+    readme = README_PATH.read_text(encoding="utf-8")
+    if readme != README:
+        raise SystemExit("README.md drifted")
+    for item in (
         'media="(prefers-color-scheme: dark)"',
-        "assets/hero-dark.svg",
-        "assets/hero-light.svg",
-        "assets/board-dark.svg",
-        "assets/board-light.svg",
-        "assets/music-dark.svg",
-        "assets/music-light.svg",
-        "Born to win, built to collect.",
-        "Laila Laila Laila",
-        "youtube.com/watch?v=k70P9keuKAo",
-    ]
-    for item in required:
+        'srcset="assets/profile-dark.svg"',
+        'src="assets/profile-light.svg"',
+        'width="830"',
+        "**now playing:** [laila laila laila](https://www.youtube.com/watch?v=k70P9keuKAo)",
+        "**say hi** on [x](https://x.com/crypto_mit)",
+    ):
         if item not in readme:
             raise SystemExit(f"README.md is missing {item}")
-    hero = (ASSETS / "hero-dark.svg").read_text(encoding="utf-8")
-    for item in ("CRYPTOMIT", "Born to win, built to collect.", "来财", "@keyframes"):
-        if item not in hero:
-            raise SystemExit(f"hero is missing {item}")
-    board = (ASSETS / "board-dark.svg").read_text(encoding="utf-8")
-    for item in ("LAST SYNCED", "UTC+4 (DUBAI)", "PROJECTS", "COMMITS", "BUILDS", "UPGRADES", "SHIPPED", "28-DAY"):
-        if item not in board:
-            raise SystemExit(f"board is missing {item}")
-    music = (ASSETS / "music-dark.svg").read_text(encoding="utf-8")
-    if "LAILA LAILA LAILA" not in music or "NOW PLAYING" not in music:
-        raise SystemExit("music bar is missing its label")
+    for banned in ("hero-", "board-", "music-"):
+        if banned in readme:
+            raise SystemExit(f"README.md still points at {banned}")
     print(
         "profile "
         f"projects={stats['projects']} commits={stats['commits']} builds={stats['builds']} "
-        f"upgrades={stats['upgrades']} shipped={stats['shipped']} "
-        f"velocity={stats['percent']}% week={stats['week']}"
+        f"upgrades={stats['upgrades']} live={stats['shipped']} "
+        f"week={stats['percent']}% portrait={'photo' if photo else 'silhouette'}"
     )
     return stats
 
